@@ -1,4 +1,4 @@
-# PitCrew
+﻿# PitCrew
 
 PitCrew tells a fleet maintenance manager which vehicles to service today, before they break down.
 
@@ -54,7 +54,7 @@ python api/state_test.py
 
 ## How to run
 
-> Configuration comes from environment variables. **Never commit real values.**
+> Configuration comes from environment variables. **Never comApache License 2.0 (see LICENSE)
 > Copy `.env.example`, fill in the values, and load with your preferred method.
 
 Required environment variables (see `.env.example`):
@@ -120,7 +120,7 @@ if the API is not running on `http://localhost:8000`.
 
 ---
 
-## Honest limitations
+## Honest liApache License 2.0 (see LICENSE)
 
 - **Synthetic data only.** No real vehicles are connected or controlled.
 - **Rule-based thresholds** are starting assumptions chosen for plausibility. They are not
@@ -164,4 +164,4 @@ All data is synthetic. No real vehicles are monitored or controlled.
 
 ## License
 
-MIT -- see [LICENSE](LICENSE).
+Apache License 2.0 (see LICENSE)

@@ -165,3 +165,31 @@ All data is synthetic. No real vehicles are monitored or controlled.
 ## License
 
 Apache License 2.0 (see LICENSE)
+
+## AI tools used
+Claude (Anthropic) for planning, architecture, code review and the dashboard design. Google Antigravity (Gemini) for scaffolding parts of the pipeline stages and API. All code was reviewed and tested by the team.
+
+## What ran where
+The Condense Data Simulator and Kafka broker carry all topics. Clean, Features and Scoring are published as Condense Transform applications (v1.0.0, public images on GHCR). [If true: the Transform deployments stayed on Loading with "no pods found", so the demo ran the same stages locally against the same Condense topics.]
+
+## Limitations
+Scoring thresholds are starting assumptions, not validated on real fleet data. Days-to-service is a rule-based estimate, not a trained prediction. Input data is simulated.
+
+## Jury access
+[Add the workspace access method once the organizers tell you. Never put passwords here.]
+
+No credentials are stored in this repository.
+
+## AI tools used
+Claude (Anthropic) for planning, architecture, code review and the dashboard design. Google Antigravity (Gemini) for scaffolding parts of the pipeline stages and API. All code was reviewed and tested by the team.
+
+## What ran where
+The Condense Data Simulator and Kafka broker carry all topics. Clean, Features and Scoring are published as Condense Transform applications (v1.0.0, public images on GHCR). [If true: the Transform deployments stayed on Loading with "no pods found", so the demo ran the same stages locally against the same Condense topics.]
+
+## Limitations
+Scoring thresholds are starting assumptions, not validated on real fleet data. Days-to-service is a rule-based estimate, not a trained prediction. Input data is simulated.
+
+## Jury access
+[Add the workspace access method once the organizers tell you. Never put passwords here.]
+
+No credentials are stored in this repository.

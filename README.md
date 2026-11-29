@@ -2,46 +2,166 @@
 
 PitCrew tells a fleet maintenance manager which vehicles to service today, before they break down.
 
-Built by Team **TAG** for the **Configure 2026** hackathon (Condense x Bosch MPS).
+Built by **Team TAG** for the **Configure 2026** hackathon (Condense x Bosch MPS).
 
-## Problem and Target User
+---
 
-- **Target user:** A fleet maintenance manager at a mid-size commercial fleet in India (20 to 200 vehicles) who decides each day which vehicles go to the workshop.
-- **Problem:** Fleet managers need a clear, real-time view of vehicle health and upcoming service priorities so they can schedule workshop visits before unexpected breakdowns occur.
+## Problem and target user
 
-## Architecture Overview
+Indian commercial fleets often service vehicles reactively -- after a breakdown -- or on fixed
+calendar schedules that ignore actual vehicle condition. The target user is a **maintenance manager
+at a mid-size fleet of 20-200 vehicles in India** who must decide each morning which trucks go to
+the workshop. PitCrew gives that manager a ranked, real-time service plan backed by live telemetry.
 
-```text
-Data Simulator -> raw topic -> Clean -> Features -> Risk scoring -> Explain and rank -> output topics (scores, alerts, plan) -> API and WebSocket -> Dashboard
+---
+
+## Architecture
+
+See [`docs/architecture.md`](docs/architecture.md) for the full Mermaid diagram.
+
+```
+Data Simulator -> tag_telemetry_raw -> Clean -> tag_telemetry_clean / tag_telemetry_rejected
+  -> Features -> tag_features
+  -> Risk Scoring -> tag_scores
+  -> Explain and Rank -> tag_alerts, tag_plan
+  -> API + WebSocket -> Dashboard
 ```
 
-Ingestion, processing, transformation, and routing run on **Condense** (managed Kafka).
+Ingestion, processing, and routing run on **Condense** (managed Kafka).
 
-## Tech Stack
+---
 
-- **Streaming & Pipeline:** Condense (managed Kafka)
-- **Data Simulator:** TBD
-- **Backend API:** TBD
-- **Frontend Dashboard:** TBD
+## Pipeline stages
 
-## How to Run
+| Stage | Folder | Description |
+|---|---|---|
+| Clean | `pipeline/clean/` | Validates and flattens raw telemetry; rejects bad records |
+| Features | `pipeline/features/` | Rolling per-truck averages and trend slopes (window = 10) |
+| Scoring | `pipeline/scoring/` | Rule-based health scores, band classification, ranked plan |
+| API | `api/` | FastAPI backend; serves REST and WebSocket to the dashboard |
+| Dashboard | `dashboard/` | Single-page HTML/CSS/JS; no build step |
 
-Coming soon
+Each pipeline stage has a logic file with built-in tests:
 
-## Data Note
+```bash
+python pipeline/clean/clean_logic.py
+python pipeline/features/features_logic.py
+python pipeline/scoring/scoring_logic.py
+python api/state_test.py
+```
 
-All data is synthetic. No real vehicles are controlled.
+---
 
-## Disclosures
+## How to run
 
-### AI tools used
+> Configuration comes from environment variables. **Never commit real values.**
+> Copy `.env.example`, fill in the values, and load with your preferred method.
 
-Google Antigravity was used to generate the initial project scaffold.
+Required environment variables (see `.env.example`):
 
-### Reused code and assets
+```
+KAFKA_BOOTSTRAP=      # Condense broker address
+KAFKA_USER=           # SASL username
+KAFKA_PASSWORD=       # SASL password
+```
 
-None so far
+Optional (with defaults):
+
+```
+KAFKA_SECURITY_PROTOCOL=SASL_PLAINTEXT
+KAFKA_SASL_MECHANISM=SCRAM-SHA-512
+INPUT_TOPIC=tag_telemetry_raw
+OUTPUT_TOPIC=tag_telemetry_clean
+REJECT_TOPIC=tag_telemetry_rejected
+GROUP_ID=tag_clean_group
+SCORES_TOPIC=tag_scores
+ALERTS_TOPIC=tag_alerts
+PLAN_TOPIC=tag_plan
+WORKSHOP_SLOTS=2
+PLAN_EVERY_S=5
+```
+
+### Run each stage locally (requires Kafka env vars)
+
+```bash
+cd pipeline/clean    && pip install -r requirements.txt && python main.py
+cd pipeline/features && pip install -r requirements.txt && python main.py
+cd pipeline/scoring  && pip install -r requirements.txt && python main.py
+cd api               && pip install -r requirements.txt && uvicorn main:app --port 8000
+```
+
+### Run with Docker
+
+```bash
+docker build -t pitcrew-clean    pipeline/clean/
+docker build -t pitcrew-features pipeline/features/
+docker build -t pitcrew-scoring  pipeline/scoring/
+docker build -t pitcrew-api      api/
+```
+
+Pass all required env vars with `--env-file your.env` or `-e KEY=VALUE`.
+
+### Dashboard
+
+Open `dashboard/index.html` in a browser. Edit the `API_BASE` constant at the top of the file
+if the API is not running on `http://localhost:8000`.
+
+---
+
+## Demo scenario
+
+1. Start the Condense Data Simulator connector (type: Vehicle Health And Predictive Maintenance,
+   interval 2000 ms, output topic `tag_telemetry_raw`, 5 trucks TRUCK_001-TRUCK_005).
+2. Start Clean, Features, and Scoring stages.
+3. Start the API: `uvicorn main:app --port 8000`
+4. Open `dashboard/index.html` in a browser.
+5. Within a few seconds the dashboard shows the ranked workshop plan and health scores for all 5 trucks.
+6. When a truck's band worsens, an alert appears in the alert list and the card colour changes.
+
+---
+
+## Honest limitations
+
+- **Synthetic data only.** No real vehicles are connected or controlled.
+- **Rule-based thresholds** are starting assumptions chosen for plausibility. They are not
+  calibrated against real failure data.
+- **`days_to_service_est` is a heuristic** (a lookup table on health score). It is not a trained
+  prediction model and should not be treated as a precise forecast.
+- **In-memory state** in the API and scoring stages resets on restart. There is no persistent store.
+- **5 trucks** in the simulator. The pipeline is not load-tested beyond demo scale.
+- **No authentication** on the API. Add auth before any production use.
+
+---
+
+## Scale-up notes
+
+- For small fleets: OBD-II dongles (e.g. ELM327-based) can stream real CAN/OBD data to the pipeline.
+- For OEM integrations: telematics APIs (OEM warranty analytics platforms) can replace the simulator.
+- Scoring thresholds and the feature set should be calibrated against real breakdown records before
+  production use.
+
+---
+
+## AI tools used
+
+- **Claude by Anthropic** -- planning and code assistance during development.
+- **Google Antigravity** -- scaffolding and code generation.
+- All code was reviewed and tested by the team.
+
+---
+
+## Reused code and assets
+
+None.
+
+---
+
+## Data note
+
+All data is synthetic. No real vehicles are monitored or controlled.
+
+---
 
 ## License
 
-Apache License 2.0 (see [LICENSE](LICENSE)).
+MIT -- see [LICENSE](LICENSE).

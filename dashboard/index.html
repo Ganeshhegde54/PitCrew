@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PitCrew -- Fleet Health Monitor</title>
+<style>
+  /* ---- CSS custom properties for light/dark mode ---- */
+  :root {
+    --bg:        #f4f6f9;
+    --surface:   #ffffff;
+    --border:    #dde1e8;
+    --text:      #1a1d23;
+    --muted:     #6b7280;
+    --ok:        #16a34a;
+    --ok-bg:     #f0fdf4;
+    --ok-border: #bbf7d0;
+    --warn:      #d97706;
+    --warn-bg:   #fffbeb;
+    --warn-bdr:  #fde68a;
+    --crit:      #dc2626;
+    --crit-bg:   #fef2f2;
+    --crit-bdr:  #fecaca;
+    --badge-bg:  #fef3c7;
+    --badge-txt: #92400e;
+    --shadow:    0 1px 4px rgba(0,0,0,.08);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:        #0f1117;
+      --surface:   #1c1f26;
+      --border:    #2d323c;
+      --text:      #e8eaf0;
+      --muted:     #9ca3af;
+      --ok:        #4ade80;
+      --ok-bg:     #052e16;
+      --ok-border: #166534;
+      --warn:      #fbbf24;
+      --warn-bg:   #1c1500;
+      --warn-bdr:  #78350f;
+      --crit:      #f87171;
+      --crit-bg:   #1f0808;
+      --crit-bdr:  #991b1b;
+      --badge-bg:  #3d2900;
+      --badge-txt: #fbbf24;
+      --shadow:    0 1px 4px rgba(0,0,0,.4);
+    }
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 15px;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+  }
+
+  /* ---- Header ---- */
+  header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 20px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  header h1 { font-size: 1.3rem; font-weight: 700; }
+  .sim-badge {
+    background: var(--badge-bg);
+    color: var(--badge-txt);
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: 999px;
+    letter-spacing: .03em;
+  }
+  .header-right {
+    margin-left: auto;
+    font-size: 0.8rem;
+    color: var(--muted);
+    text-align: right;
+  }
+  #ws-status {
+    display: inline-block;
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: #9ca3af;
+    margin-right: 4px;
+    vertical-align: middle;
+  }
+  #ws-status.connected   { background: var(--ok); }
+  #ws-status.disconnected{ background: var(--crit); }
+
+  /* ---- Main layout ---- */
+  main {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 20px 16px;
+    display: grid;
+    grid-template-columns: 1fr 320px;
+    gap: 20px;
+  }
+  @media (max-width: 800px) {
+    main { grid-template-columns: 1fr; }
+  }
+
+  /* ---- Section headers ---- */
+  section h2 {
+    font-size: 1rem;
+    font-weight: 600;
+    margin-bottom: 12px;
+    color: var(--text);
+  }
+
+  /* ---- Workshop plan cards ---- */
+  #plan-list { display: flex; flex-direction: column; gap: 12px; }
+
+  .truck-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+    box-shadow: var(--shadow);
+    border-left: 4px solid var(--border);
+  }
+  .truck-card.ok       { border-left-color: var(--ok);   background: var(--ok-bg);   border-color: var(--ok-border); }
+  .truck-card.warning  { border-left-color: var(--warn);  background: var(--warn-bg);  border-color: var(--warn-bdr); }
+  .truck-card.critical { border-left-color: var(--crit);  background: var(--crit-bg);  border-color: var(--crit-bdr); }
+
+  .card-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .card-top h3 { font-size: 1rem; font-weight: 700; }
+  .score-pill {
+    font-size: 0.85rem;
+    font-weight: 700;
+    padding: 2px 10px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .ok     .score-pill { background: var(--ok);   color: #fff; }
+  .warning .score-pill{ background: var(--warn); color: #fff; }
+  .critical .score-pill{ background: var(--crit);color: #fff; }
+
+  .card-action {
+    font-size: 0.8rem;
+    font-weight: 600;
+    margin-top: 4px;
+  }
+  .ok     .card-action { color: var(--ok); }
+  .warning .card-action{ color: var(--warn); }
+  .critical .card-action{ color: var(--crit); }
+
+  .card-reasons {
+    margin-top: 8px;
+    font-size: 0.82rem;
+    color: var(--muted);
+  }
+  .card-reasons li { list-style: disc; margin-left: 18px; }
+
+  .card-days {
+    margin-top: 6px;
+    font-size: 0.8rem;
+    color: var(--muted);
+  }
+
+  .systems-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 10px;
+    font-size: 0.78rem;
+  }
+  .systems-table th {
+    text-align: left;
+    color: var(--muted);
+    font-weight: 500;
+    padding: 2px 6px 2px 0;
+  }
+  .systems-table td {
+    padding: 2px 6px 2px 0;
+  }
+  .bar-wrap {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 100px;
+  }
+  .bar-bg {
+    flex: 1;
+    height: 6px;
+    background: var(--border);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+  .bar-fill {
+    height: 100%;
+    border-radius: 3px;
+    transition: width .3s;
+  }
+
+  /* ---- Alerts panel ---- */
+  #alerts-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+    box-shadow: var(--shadow);
+  }
+  #alert-list { display: flex; flex-direction: column; gap: 8px; }
+  .alert-item {
+    background: var(--crit-bg);
+    border: 1px solid var(--crit-bdr);
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-size: 0.8rem;
+  }
+  .alert-item .alert-truck { font-weight: 700; color: var(--crit); }
+  .alert-item .alert-band  { color: var(--muted); font-size: 0.75rem; margin-top: 2px; }
+  #no-alerts { color: var(--muted); font-size: 0.85rem; }
+
+  /* ---- Placeholder ---- */
+  .placeholder {
+    color: var(--muted);
+    font-size: 0.9rem;
+    padding: 24px 0;
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>PitCrew</h1>
+  <span class="sim-badge">Simulated data</span>
+  <div class="header-right">
+    <span id="ws-status"></span>
+    <span id="conn-label">Connecting...</span><br>
+    Updated: <span id="last-updated">--</span>
+  </div>
+</header>
+
+<main>
+  <!-- Left column: workshop plan -->
+  <section>
+    <h2>Today's workshop plan</h2>
+    <div id="plan-list">
+      <p class="placeholder">Loading plan...</p>
+    </div>
+  </section>
+
+  <!-- Right column: alerts -->
+  <aside id="alerts-panel">
+    <h2>Live alerts</h2>
+    <div id="alert-list">
+      <p id="no-alerts">No alerts yet.</p>
+    </div>
+  </aside>
+</main>
+
+<script>
+// ---- Configuration ----
+const API_BASE = "http://localhost:8000";
+const WS_URL   = API_BASE.replace(/^http/, "ws") + "/ws";
+const POLL_INTERVAL_MS = 5000;
+
+// ---- State ----
+let _scores = {};
+let _alerts = [];
+let _plan   = {};
+
+// ---- DOM helpers ----
+const wsStatusEl    = document.getElementById("ws-status");
+const connLabelEl   = document.getElementById("conn-label");
+const lastUpdatedEl = document.getElementById("last-updated");
+const planListEl    = document.getElementById("plan-list");
+const alertListEl   = document.getElementById("alert-list");
+const noAlertsEl    = document.getElementById("no-alerts");
+
+function _now() {
+  return new Date().toLocaleTimeString();
+}
+
+// ---- Colour helpers ----
+function _barColour(pct) {
+  if (pct >= 70) return "#16a34a";
+  if (pct >= 40) return "#d97706";
+  return "#dc2626";
+}
+
+// ---- Render functions ----
+function renderPlan() {
+  const plan = _plan.plan || [];
+  if (plan.length === 0) {
+    planListEl.innerHTML = "<p class='placeholder'>No plan data yet.</p>";
+    return;
+  }
+
+  // Build a score lookup for sub-scores
+  const scoreMap = {};
+  Object.values(_scores).forEach(s => { scoreMap[s.asset_id] = s; });
+
+  planListEl.innerHTML = plan.map(item => {
+    const sc = scoreMap[item.asset_id] || {};
+    const systems = sc.systems || {};
+    const band = (sc.band || "ok");
+    const reasons = item.reasons || [];
+    const days = item.days_to_service_est;
+    const daysStr = days === 0 ? "Service today" : days === 30 ? "No action needed (est. 30+ days)" : "Est. " + days + " days";
+    const healthPct = Math.round(item.health_score || 0);
+
+    const sysRows = Object.entries(systems).map(([sys, val]) => {
+      const pct = Math.round(val);
+      return "<tr>" +
+        "<th>" + sys + "</th>" +
+        "<td><div class='bar-wrap'>" +
+          "<div class='bar-bg'><div class='bar-fill' style='width:" + pct + "%;background:" + _barColour(pct) + "'></div></div>" +
+          "<span>" + pct + "</span>" +
+        "</div></td>" +
+      "</tr>";
+    }).join("");
+
+    const reasonItems = reasons.length
+      ? "<ul class='card-reasons'>" + reasons.map(r => "<li>" + _esc(r) + "</li>").join("") + "</ul>"
+      : "";
+
+    return "<div class='truck-card " + band + "'>" +
+      "<div class='card-top'>" +
+        "<div>" +
+          "<h3>#" + item.rank + " " + _esc(item.asset_id) + "</h3>" +
+          "<div class='card-action'>" + _esc(item.action) + "</div>" +
+        "</div>" +
+        "<span class='score-pill'>" + healthPct + " / 100</span>" +
+      "</div>" +
+      reasonItems +
+      "<p class='card-days'>" + daysStr + "</p>" +
+      (sysRows ? "<table class='systems-table'><thead><tr><th>System</th><th>Score</th></tr></thead><tbody>" + sysRows + "</tbody></table>" : "") +
+    "</div>";
+  }).join("");
+
+  lastUpdatedEl.textContent = _now();
+}
+
+function renderAlerts() {
+  const recent = [..._alerts].reverse().slice(0, 10);
+  if (recent.length === 0) {
+    alertListEl.innerHTML = "<p id='no-alerts'>No alerts yet.</p>";
+    return;
+  }
+  alertListEl.innerHTML = recent.map(a =>
+    "<div class='alert-item'>" +
+      "<div class='alert-truck'>" + _esc(a.asset_id) + "</div>" +
+      "<div class='alert-band'>" + _esc(a.prev_band || "?") + " &rarr; " + _esc(a.new_band || "?") +
+        (a.health_score != null ? " &nbsp;&bull;&nbsp; score " + Math.round(a.health_score) : "") +
+      "</div>" +
+      (a.reasons && a.reasons.length ? "<div style='font-size:.75rem;margin-top:3px;color:var(--muted)'>" + _esc(a.reasons[0]) + "</div>" : "") +
+    "</div>"
+  ).join("");
+}
+
+function _esc(str) {
+  return String(str || "")
+    .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+}
+
+// ---- Data ingestion ----
+function applyInit(data) {
+  if (data.scores) {
+    _scores = {};
+    data.scores.forEach(s => { _scores[s.asset_id] = s; });
+  }
+  if (data.alerts) _alerts = data.alerts;
+  if (data.plan && data.plan.plan) _plan = data.plan;
+  renderPlan();
+  renderAlerts();
+}
+
+function applyUpdate(topic, data) {
+  if (topic === "tag_scores") {
+    _scores[data.asset_id] = data;
+  } else if (topic === "tag_alerts") {
+    _alerts.push(data);
+    if (_alerts.length > 50) _alerts.shift();
+  } else if (topic === "tag_plan") {
+    _plan = data;
+  }
+  renderPlan();
+  renderAlerts();
+}
+
+// ---- WebSocket ----
+let _ws = null;
+let _polling = null;
+
+function connectWS() {
+  if (_ws) { try { _ws.close(); } catch(e) {} }
+  _ws = new WebSocket(WS_URL);
+
+  _ws.onopen = () => {
+    wsStatusEl.className = "connected";
+    connLabelEl.textContent = "Live";
+    if (_polling) { clearInterval(_polling); _polling = null; }
+  };
+
+  _ws.onmessage = (ev) => {
+    try {
+      const msg = JSON.parse(ev.data);
+      if (msg.topic === "init") {
+        applyInit(msg.data);
+      } else {
+        applyUpdate(msg.topic, msg.data);
+      }
+    } catch(e) {}
+  };
+
+  _ws.onerror = () => {};
+
+  _ws.onclose = () => {
+    wsStatusEl.className = "disconnected";
+    connLabelEl.textContent = "Reconnecting...";
+    startPolling();
+    setTimeout(connectWS, 5000);
+  };
+}
+
+// ---- Polling fallback ----
+async function pollAll() {
+  try {
+    const [sr, ar, pr] = await Promise.all([
+      fetch(API_BASE + "/api/scores").then(r => r.json()),
+      fetch(API_BASE + "/api/alerts").then(r => r.json()),
+      fetch(API_BASE + "/api/plan").then(r => r.json()),
+    ]);
+    if (sr.scores) { _scores = {}; sr.scores.forEach(s => { _scores[s.asset_id] = s; }); }
+    if (ar.alerts) _alerts = ar.alerts;
+    if (pr.plan && pr.plan.plan) _plan = pr.plan;
+    renderPlan();
+    renderAlerts();
+    wsStatusEl.className = "disconnected";
+    connLabelEl.textContent = "Polling";
+  } catch(e) {
+    connLabelEl.textContent = "No connection";
+  }
+}
+
+function startPolling() {
+  if (_polling) return;
+  pollAll();
+  _polling = setInterval(pollAll, POLL_INTERVAL_MS);
+}
+
+// ---- Boot ----
+connectWS();
+</script>
+</body>
+</html>
